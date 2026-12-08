@@ -1,0 +1,837 @@
+name: Build MAF CANTIERI APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.9"
+
+      - name: Genera progetto completo MAF CANTIERI
+        run: |
+          mkdir -p gradle/wrapper
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/java/com/mafcantieri/app
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "MAFCantieri"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.7.2" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21" apply false
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << 'EOF' > gradle/wrapper/gradle-wrapper.properties
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+              id("org.jetbrains.kotlin.plugin.serialization")
+          }
+          android {
+              namespace = "com.mafcantieri.app"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "com.mafcantieri.app"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+              buildTypes {
+                  release { isMinifyEnabled = false }
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+              buildFeatures { compose = true }
+          }
+          dependencies {
+              val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
+              implementation(composeBom)
+              implementation("androidx.core:core-ktx:1.15.0")
+              implementation("androidx.activity:activity-compose:1.9.3")
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-graphics")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+              implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="true"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">MAF CANTIERI</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/mafcantieri/app/CantiereModels.kt
+          package com.mafcantieri.app
+
+          import kotlinx.serialization.Serializable
+          import java.util.UUID
+
+          @Serializable
+          data class Cantiere(
+              val id: String = UUID.randomUUID().toString(),
+              val nome: String,
+              val indirizzo: String = "",
+              val attivo: Boolean = true
+          )
+
+          @Serializable
+          data class Dipendente(
+              val id: String = UUID.randomUUID().toString(),
+              val nome: String,
+              val qualifica: String = "Operaio"
+          )
+
+          @Serializable
+          data class PresenzaGiornaliera(
+              val id: String = UUID.randomUUID().toString(),
+              val dataIso: String,
+              val cantiereId: String,
+              val dipendenteId: String,
+              val ore: Double,
+              val note: String = ""
+          )
+
+          @Serializable
+          data class MaterialeIngresso(
+              val id: String = UUID.randomUUID().toString(),
+              val dataIso: String,
+              val cantiereId: String,
+              val nomeMateriale: String,
+              val quantita: String,
+              val unita: String,
+              val fornitoreDdt: String = ""
+          )
+
+          @Serializable
+          data class ArchivioMafCantieri(
+              val cantieri: List<Cantiere> = emptyList(),
+              val dipendenti: List<Dipendente> = emptyList(),
+              val presenze: List<PresenzaGiornaliera> = emptyList(),
+              val materiali: List<MaterialeIngresso> = emptyList()
+          )
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/mafcantieri/app/CantiereStorage.kt
+          package com.mafcantieri.app
+
+          import android.content.Context
+          import kotlinx.serialization.encodeToString
+          import kotlinx.serialization.json.Json
+          import java.io.File
+
+          class CantiereStorage(context: Context) {
+              private val file = File(context.filesDir, "maf_cantieri_db.json")
+              private val json = Json {
+                  prettyPrint = true
+                  ignoreUnknownKeys = true
+              }
+
+              fun carica(): ArchivioMafCantieri {
+                  if (!file.exists()) {
+                      val iniziale = ArchivioMafCantieri(
+                          cantieri = listOf(
+                              Cantiere(nome = "Cantiere Via Roma", indirizzo = "Centro"),
+                              Cantiere(nome = "Ristrutturazione Villa Bianchi", indirizzo = "Zona Nord")
+                          ),
+                          dipendenti = listOf(
+                              Dipendente(nome = "Mario Rossi", qualifica = "Caposquadra"),
+                              Dipendente(nome = "Luca Verdi", qualifica = "Muratore"),
+                              Dipendente(nome = "Marco Neri", qualifica = "Elettricista")
+                          )
+                      )
+                      salva(iniziale)
+                      return iniziale
+                  }
+                  return try {
+                      json.decodeFromString<ArchivioMafCantieri>(file.readText())
+                  } catch (e: Exception) {
+                      ArchivioMafCantieri()
+                  }
+              }
+
+              fun salva(archivio: ArchivioMafCantieri) {
+                  file.writeText(json.encodeToString(archivio))
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/mafcantieri/app/MainActivity.kt
+          package com.mafcantieri.app
+
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.lightColorScheme
+          import androidx.compose.ui.graphics.Color
+
+          private val MafColorScheme = lightColorScheme(
+              primary = Color(0xFFD97706),
+              onPrimary = Color.White,
+              primaryContainer = Color(0xFFFEF3C7),
+              onPrimaryContainer = Color(0xFF78350F),
+              secondary = Color(0xFF1E293B),
+              onSecondary = Color.White,
+              background = Color(0xFFF8FAFC),
+              surface = Color.White
+          )
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val storage = CantiereStorage(applicationContext)
+                  setContent {
+                      MaterialTheme(colorScheme = MafColorScheme) {
+                          MafCantieriApp(storage = storage)
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/mafcantieri/app/CantiereScreens.kt
+          package com.mafcantieri.app
+
+          import android.content.Context
+          import android.content.Intent
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.text.KeyboardOptions
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.automirrored.filled.ArrowBack
+          import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+          import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.input.KeyboardType
+          import androidx.compose.ui.unit.dp
+          import java.time.LocalDate
+          import java.time.format.DateTimeFormatter
+          import java.util.Locale
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun MafCantieriApp(storage: CantiereStorage) {
+              val context = LocalContext.current
+              var archivio by remember { mutableStateOf(storage.carica()) }
+              var dataSelezionata by remember { mutableStateOf(LocalDate.now()) }
+              var tabSelezionata by remember { mutableIntStateOf(0) }
+              var cantiereApertoId by remember { mutableStateOf<String?>(null) }
+
+              fun aggiornaArchivio(nuovo: ArchivioMafCantieri) {
+                  archivio = nuovo
+                  storage.salva(nuovo)
+              }
+
+              val dataIso = dataSelezionata.toString()
+              val formatoItaliano = DateTimeFormatter.ofPattern("EEE dd MMM yyyy", Locale.ITALIAN)
+              val cantiereAperto = archivio.cantieri.find { it.id == cantiereApertoId }
+
+              if (cantiereAperto != null) {
+                  DettaglioCantiereScreen(
+                      cantiere = cantiereAperto,
+                      dataIso = dataIso,
+                      dataLabel = dataSelezionata.format(formatoItaliano),
+                      archivio = archivio,
+                      onAggiornaArchivio = ::aggiornaArchivio,
+                      onIndietro = { cantiereApertoId = null }
+                  )
+                  return
+              }
+
+              Scaffold(
+                  topBar = {
+                      TopAppBar(
+                          title = {
+                              Column {
+                                  Text("MAF CANTIERI", fontWeight = FontWeight.Bold)
+                                  Text("Gestione giornaliera operai e materiali", style = MaterialTheme.typography.labelSmall)
+                              }
+                          },
+                          colors = TopAppBarDefaults.topAppBarColors(
+                              containerColor = MaterialTheme.colorScheme.secondary,
+                              titleContentColor = MaterialTheme.colorScheme.onSecondary
+                          ),
+                          actions = {
+                              IconButton(onClick = {
+                                  condividiRapportino(context, archivio, dataIso, dataSelezionata.format(formatoItaliano))
+                              }) {
+                                  Icon(Icons.Default.Share, contentDescription = "Condividi", tint = MaterialTheme.colorScheme.onSecondary)
+                              }
+                          }
+                      )
+                  },
+                  bottomBar = {
+                      NavigationBar {
+                          NavigationBarItem(
+                              selected = tabSelezionata == 0,
+                              onClick = { tabSelezionata = 0 },
+                              icon = { Icon(Icons.Default.HomeWork, contentDescription = null) },
+                              label = { Text("Cantieri") }
+                          )
+                          NavigationBarItem(
+                              selected = tabSelezionata == 1,
+                              onClick = { tabSelezionata = 1 },
+                              icon = { Icon(Icons.Default.Groups, contentDescription = null) },
+                              label = { Text("Dipendenti") }
+                          )
+                          NavigationBarItem(
+                              selected = tabSelezionata == 2,
+                              onClick = { tabSelezionata = 2 },
+                              icon = { Icon(Icons.Default.Assessment, contentDescription = null) },
+                              label = { Text("Riepilogo") }
+                          )
+                      }
+                  }
+              ) { padding ->
+                  Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                      BarraData(
+                          dataLabel = dataSelezionata.format(formatoItaliano),
+                          isOggi = dataSelezionata == LocalDate.now(),
+                          onGiornoPrima = { dataSelezionata = dataSelezionata.minusDays(1) },
+                          onOggi = { dataSelezionata = LocalDate.now() },
+                          onGiornoDopo = { dataSelezionata = dataSelezionata.plusDays(1) }
+                      )
+
+                      when (tabSelezionata) {
+                          0 -> TabCantieri(
+                              archivio = archivio,
+                              dataIso = dataIso,
+                              onApriCantiere = { cantiereApertoId = it.id },
+                              onAggiungiCantiere = { nome, indirizzo ->
+                                  aggiornaArchivio(archivio.copy(cantieri = archivio.cantieri + Cantiere(nome = nome, indirizzo = indirizzo)))
+                              },
+                              onEliminaCantiere = { id ->
+                                  aggiornaArchivio(archivio.copy(
+                                      cantieri = archivio.cantieri.filterNot { it.id == id },
+                                      presenze = archivio.presenze.filterNot { it.cantiereId == id },
+                                      materiali = archivio.materiali.filterNot { it.cantiereId == id }
+                                  ))
+                              }
+                          )
+                          1 -> TabDipendenti(
+                              archivio = archivio,
+                              dataIso = dataIso,
+                              onAggiungiDipendente = { nome, qualifica ->
+                                  aggiornaArchivio(archivio.copy(dipendenti = archivio.dipendenti + Dipendente(nome = nome, qualifica = qualifica)))
+                              },
+                              onEliminaDipendente = { id ->
+                                  aggiornaArchivio(archivio.copy(
+                                      dipendenti = archivio.dipendenti.filterNot { it.id == id },
+                                      presenze = archivio.presenze.filterNot { it.dipendenteId == id }
+                                  ))
+                              }
+                          )
+                          2 -> TabRiepilogo(
+                              archivio = archivio,
+                              dataIso = dataIso,
+                              dataLabel = dataSelezionata.format(formatoItaliano),
+                              onCondividi = { condividiRapportino(context, archivio, dataIso, dataSelezionata.format(formatoItaliano)) }
+                          )
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun BarraData(dataLabel: String, isOggi: Boolean, onGiornoPrima: () -> Unit, onOggi: () -> Unit, onGiornoDopo: () -> Unit) {
+              Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                  Row(
+                      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                      IconButton(onClick = onGiornoPrima) {
+                          Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Giorno prima")
+                      }
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                          Spacer(Modifier.width(8.dp))
+                          Text(text = dataLabel.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                          if (!isOggi) {
+                              Spacer(Modifier.width(8.dp))
+                              TextButton(onClick = onOggi) { Text("OGGI", fontWeight = FontWeight.Bold) }
+                          }
+                      }
+                      IconButton(onClick = onGiornoDopo) {
+                          Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Giorno dopo")
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun TabCantieri(archivio: ArchivioMafCantieri, dataIso: String, onApriCantiere: (Cantiere) -> Unit, onAggiungiCantiere: (String, String) -> Unit, onEliminaCantiere: (String) -> Unit) {
+              var mostraDialog by remember { mutableStateOf(false) }
+              var nome by remember { mutableStateOf("") }
+              var indirizzo by remember { mutableStateOf("") }
+
+              Box(modifier = Modifier.fillMaxSize()) {
+                  LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                      items(archivio.cantieri, key = { it.id }) { cantiere ->
+                          val presenzeOggi = archivio.presenze.filter { it.cantiereId == cantiere.id && it.dataIso == dataIso }
+                          val materialiOggi = archivio.materiali.filter { it.cantiereId == cantiere.id && it.dataIso == dataIso }
+                          val totaleOre = presenzeOggi.sumOf { it.ore }
+
+                          Card(modifier = Modifier.fillMaxWidth().clickable { onApriCantiere(cantiere) }, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                              Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                  Column(modifier = Modifier.weight(1f)) {
+                                      Text(cantiere.nome, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                      if (cantiere.indirizzo.isNotBlank()) Text(cantiere.indirizzo, style = MaterialTheme.typography.bodySmall)
+                                      Spacer(Modifier.height(8.dp))
+                                      Text(
+                                          text = "Operai: ${presenzeOggi.size} (${formatOre(totaleOre)} h)  •  Materiali: ${materialiOggi.size} consegne",
+                                          style = MaterialTheme.typography.labelMedium,
+                                          color = MaterialTheme.colorScheme.primary
+                                      )
+                                  }
+                                  IconButton(onClick = { onEliminaCantiere(cantiere.id) }) {
+                                      Icon(Icons.Default.DeleteOutline, contentDescription = "Elimina")
+                                  }
+                              }
+                          }
+                      }
+                      item { Spacer(Modifier.height(72.dp)) }
+                  }
+
+                  FloatingActionButton(
+                      onClick = { mostraDialog = true },
+                      modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                      containerColor = MaterialTheme.colorScheme.primary
+                  ) { Icon(Icons.Default.Add, contentDescription = "Nuovo Cantiere") }
+              }
+
+              if (mostraDialog) {
+                  AlertDialog(
+                      onDismissRequest = { mostraDialog = false },
+                      title = { Text("Nuovo Cantiere") },
+                      text = {
+                          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                              OutlinedTextField(value = nome, onValueChange = { nome = it }, label = { Text("Nome cantiere *") }, singleLine = true)
+                              OutlinedTextField(value = indirizzo, onValueChange = { indirizzo = it }, label = { Text("Località / Indirizzo") }, singleLine = true)
+                          }
+                      },
+                      confirmButton = {
+                          Button(onClick = {
+                              if (nome.isNotBlank()) {
+                                  onAggiungiCantiere(nome.trim(), indirizzo.trim())
+                                  nome = ""; indirizzo = ""; mostraDialog = false
+                              }
+                          }) { Text("Salva") }
+                      },
+                      dismissButton = { TextButton(onClick = { mostraDialog = false }) { Text("Annulla") } }
+                  )
+              }
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun DettaglioCantiereScreen(cantiere: Cantiere, dataIso: String, dataLabel: String, archivio: ArchivioMafCantieri, onAggiornaArchivio: (ArchivioMafCantieri) -> Unit, onIndietro: () -> Unit) {
+              var subTab by remember { mutableIntStateOf(0) }
+              var mostraDialogPresenza by remember { mutableStateOf(false) }
+              var mostraDialogMateriale by remember { mutableStateOf(false) }
+
+              val presenzeCantiere = archivio.presenze.filter { it.cantiereId == cantiere.id && it.dataIso == dataIso }
+              val materialiCantiere = archivio.materiali.filter { it.cantiereId == cantiere.id && it.dataIso == dataIso }
+
+              Scaffold(
+                  topBar = {
+                      TopAppBar(
+                          title = {
+                              Column {
+                                  Text(cantiere.nome, fontWeight = FontWeight.Bold)
+                                  Text(dataLabel.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                              }
+                          },
+                          navigationIcon = {
+                              IconButton(onClick = onIndietro) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro") }
+                          },
+                          colors = TopAppBarDefaults.topAppBarColors(
+                              containerColor = MaterialTheme.colorScheme.secondary,
+                              titleContentColor = MaterialTheme.colorScheme.onSecondary,
+                              navigationIconContentColor = MaterialTheme.colorScheme.onSecondary
+                          )
+                      )
+                  },
+                  floatingActionButton = {
+                      FloatingActionButton(
+                          onClick = { if (subTab == 0) mostraDialogPresenza = true else mostraDialogMateriale = true },
+                          containerColor = MaterialTheme.colorScheme.primary
+                      ) { Icon(Icons.Default.Add, contentDescription = "Aggiungi") }
+                  }
+              ) { padding ->
+                  Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                      TabRow(selectedTabIndex = subTab) {
+                          Tab(selected = subTab == 0, onClick = { subTab = 0 }, text = { Text("Operai (${presenzeCantiere.size})") })
+                          Tab(selected = subTab == 1, onClick = { subTab = 1 }, text = { Text("Materiali (${materialiCantiere.size})") })
+                      }
+
+                      if (subTab == 0) {
+                          LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                              if (presenzeCantiere.isEmpty()) {
+                                  item { Text("Nessun operaio assegnato a questo cantiere oggi. Tocca + per aggiungere.") }
+                              }
+                              items(presenzeCantiere, key = { it.id }) { presenza ->
+                                  val dip = archivio.dipendenti.find { it.id == presenza.dipendenteId }
+                                  val totaleGiornoDip = archivio.presenze.filter { it.dipendenteId == presenza.dipendenteId && it.dataIso == dataIso }.sumOf { it.ore }
+
+                                  Card(modifier = Modifier.fillMaxWidth()) {
+                                      Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                          Column(modifier = Modifier.weight(1f)) {
+                                              Text(dip?.nome ?: "Operaio rimosso", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                              Text("Qui: ${formatOre(presenza.ore)} h  •  Totale giorno tutti i cantieri: ${formatOre(totaleGiornoDip)} h", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                              if (presenza.note.isNotBlank()) Text("Note: ${presenza.note}", style = MaterialTheme.typography.bodySmall)
+                                          }
+                                          IconButton(onClick = { onAggiornaArchivio(archivio.copy(presenze = archivio.presenze.filterNot { it.id == presenza.id })) }) {
+                                              Icon(Icons.Default.DeleteOutline, contentDescription = "Rimuovi")
+                                          }
+                                      }
+                                  }
+                              }
+                          }
+                      } else {
+                          LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                              if (materialiCantiere.isEmpty()) {
+                                  item { Text("Nessun materiale registrato oggi. Tocca + per aggiungere.") }
+                              }
+                              items(materialiCantiere, key = { it.id }) { mat ->
+                                  Card(modifier = Modifier.fillMaxWidth()) {
+                                      Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                          Column(modifier = Modifier.weight(1f)) {
+                                              Text("${mat.nomeMateriale} — ${mat.quantita} ${mat.unita}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                              if (mat.fornitoreDdt.isNotBlank()) Text("Fornitore / DDT: ${mat.fornitoreDdt}", style = MaterialTheme.typography.bodySmall)
+                                          }
+                                          IconButton(onClick = { onAggiornaArchivio(archivio.copy(materiali = archivio.materiali.filterNot { it.id == mat.id })) }) {
+                                              Icon(Icons.Default.DeleteOutline, contentDescription = "Rimuovi")
+                                          }
+                                      }
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+
+              if (mostraDialogPresenza) {
+                  DialogAggiungiPresenza(
+                      dipendenti = archivio.dipendenti,
+                      presenzeGiorno = archivio.presenze.filter { it.dataIso == dataIso },
+                      onDismiss = { mostraDialogPresenza = false },
+                      onConferma = { dipId, ore, note ->
+                          onAggiornaArchivio(archivio.copy(presenze = archivio.presenze + PresenzaGiornaliera(dataIso = dataIso, cantiereId = cantiere.id, dipendenteId = dipId, ore = ore, note = note)))
+                          mostraDialogPresenza = false
+                      }
+                  )
+              }
+
+              if (mostraDialogMateriale) {
+                  DialogAggiungiMateriale(
+                      onDismiss = { mostraDialogMateriale = false },
+                      onConferma = { nomeMat, qta, unita, ddt ->
+                          onAggiornaArchivio(archivio.copy(materiali = archivio.materiali + MaterialeIngresso(dataIso = dataIso, cantiereId = cantiere.id, nomeMateriale = nomeMat, quantita = qta, unita = unita, fornitoreDdt = ddt)))
+                          mostraDialogMateriale = false
+                      }
+                  )
+              }
+          }
+
+          @Composable
+          fun DialogAggiungiPresenza(dipendenti: List<Dipendente>, presenzeGiorno: List<PresenzaGiornaliera>, onDismiss: () -> Unit, onConferma: (String, Double, String) -> Unit) {
+              var dipendenteSelezionato by remember { mutableStateOf(dipendenti.firstOrNull()?.id ?: "") }
+              var oreText by remember { mutableStateOf("8") }
+              var note by remember { mutableStateOf("") }
+
+              AlertDialog(
+                  onDismissRequest = onDismiss,
+                  title = { Text("Assegna Operaio al Cantiere") },
+                  text = {
+                      if (dipendenti.isEmpty()) {
+                          Text("Aggiungi prima i dipendenti nella scheda 'Dipendenti' in basso.")
+                      } else {
+                          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                              Text("Seleziona operaio:", fontWeight = FontWeight.SemiBold)
+                              dipendenti.forEach { dip ->
+                                  val oreGiaFatte = presenzeGiorno.filter { it.dipendenteId == dip.id }.sumOf { it.ore }
+                                  Row(
+                                      modifier = Modifier.fillMaxWidth().clickable { dipendenteSelezionato = dip.id }.padding(vertical = 4.dp),
+                                      verticalAlignment = Alignment.CenterVertically
+                                  ) {
+                                      RadioButton(selected = dipendenteSelezionato == dip.id, onClick = { dipendenteSelezionato = dip.id })
+                                      Column {
+                                          Text(dip.nome, fontWeight = FontWeight.Medium)
+                                          Text("${dip.qualifica} • Già segnate oggi: ${formatOre(oreGiaFatte)} h", style = MaterialTheme.typography.bodySmall)
+                                      }
+                                  }
+                              }
+                              OutlinedTextField(value = oreText, onValueChange = { oreText = it }, label = { Text("Ore in questo cantiere (es. 4 o 8)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                              OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Lavorazione / Note (opzionale)") }, singleLine = true)
+                          }
+                      }
+                  },
+                  confirmButton = {
+                      if (dipendenti.isNotEmpty()) {
+                          Button(onClick = {
+                              val ore = oreText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                              if (dipendenteSelezionato.isNotBlank() && ore > 0.0) onConferma(dipendenteSelezionato, ore, note.trim())
+                          }) { Text("Aggiungi") }
+                      }
+                  },
+                  dismissButton = { TextButton(onClick = onDismiss) { Text("Chiudi") } }
+              )
+          }
+
+          @Composable
+          fun DialogAggiungiMateriale(onDismiss: () -> Unit, onConferma: (String, String, String, String) -> Unit) {
+              var nomeMat by remember { mutableStateOf("") }
+              var qta by remember { mutableStateOf("") }
+              var unita by remember { mutableStateOf("sacchi") }
+              var ddt by remember { mutableStateOf("") }
+
+              AlertDialog(
+                  onDismissRequest = onDismiss,
+                  title = { Text("Materiale in Ingresso") },
+                  text = {
+                      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                          OutlinedTextField(value = nomeMat, onValueChange = { nomeMat = it }, label = { Text("Materiale (es. Cemento 32.5) *") }, singleLine = true)
+                          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                              OutlinedTextField(value = qta, onValueChange = { qta = it }, label = { Text("Quantità *") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                              OutlinedTextField(value = unita, onValueChange = { unita = it }, label = { Text("Unità (pz, m³, kg)") }, modifier = Modifier.weight(1f), singleLine = true)
+                          }
+                          OutlinedTextField(value = ddt, onValueChange = { ddt = it }, label = { Text("Fornitore / Numero DDT") }, singleLine = true)
+                      }
+                  },
+                  confirmButton = {
+                      Button(onClick = {
+                          if (nomeMat.isNotBlank() && qta.isNotBlank()) onConferma(nomeMat.trim(), qta.trim(), unita.trim().ifBlank { "pz" }, ddt.trim())
+                      }) { Text("Registra") }
+                  },
+                  dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
+              )
+          }
+
+          @Composable
+          fun TabDipendenti(archivio: ArchivioMafCantieri, dataIso: String, onAggiungiDipendente: (String, String) -> Unit, onEliminaDipendente: (String) -> Unit) {
+              var mostraDialog by remember { mutableStateOf(false) }
+              var nome by remember { mutableStateOf("") }
+              var qualifica by remember { mutableStateOf("Operaio") }
+
+              Box(modifier = Modifier.fillMaxSize()) {
+                  LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(archivio.dipendenti, key = { it.id }) { dip ->
+                          val presenzeOggi = archivio.presenze.filter { it.dipendenteId == dip.id && it.dataIso == dataIso }
+                          val totaleOre = presenzeOggi.sumOf { it.ore }
+                          val nomiCantieri = presenzeOggi.mapNotNull { p ->
+                              archivio.cantieri.find { it.id == p.cantiereId }?.let { "${it.nome} (${formatOre(p.ore)}h)" }
+                          }
+
+                          Card(modifier = Modifier.fillMaxWidth()) {
+                              Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                  Column(modifier = Modifier.weight(1f)) {
+                                      Text(dip.nome, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                      Text(dip.qualifica, style = MaterialTheme.typography.bodySmall)
+                                      Spacer(Modifier.height(4.dp))
+                                      Text(
+                                          text = if (nomiCantieri.isEmpty()) "Nessun cantiere assegnato oggi" else "Oggi: ${formatOre(totaleOre)} h → ${nomiCantieri.joinToString(", ")}",
+                                          style = MaterialTheme.typography.labelMedium,
+                                          color = MaterialTheme.colorScheme.primary
+                                      )
+                                  }
+                                  IconButton(onClick = { onEliminaDipendente(dip.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Elimina") }
+                              }
+                          }
+                      }
+                      item { Spacer(Modifier.height(72.dp)) }
+                  }
+
+                  FloatingActionButton(
+                      onClick = { mostraDialog = true },
+                      modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                      containerColor = MaterialTheme.colorScheme.primary
+                  ) { Icon(Icons.Default.PersonAdd, contentDescription = "Nuovo Dipendente") }
+              }
+
+              if (mostraDialog) {
+                  AlertDialog(
+                      onDismissRequest = { mostraDialog = false },
+                      title = { Text("Nuovo Dipendente") },
+                      text = {
+                          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                              OutlinedTextField(value = nome, onValueChange = { nome = it }, label = { Text("Nome e Cognome *") }, singleLine = true)
+                              OutlinedTextField(value = qualifica, onValueChange = { qualifica = it }, label = { Text("Qualifica") }, singleLine = true)
+                          }
+                      },
+                      confirmButton = {
+                          Button(onClick = {
+                              if (nome.isNotBlank()) {
+                                  onAggiungiDipendente(nome.trim(), qualifica.trim().ifBlank { "Operaio" })
+                                  nome = ""; qualifica = "Operaio"; mostraDialog = false
+                              }
+                          }) { Text("Salva") }
+                      },
+                      dismissButton = { TextButton(onClick = { mostraDialog = false }) { Text("Annulla") } }
+                  )
+              }
+          }
+
+          @Composable
+          fun TabRiepilogo(archivio: ArchivioMafCantieri, dataIso: String, dataLabel: String, onCondividi: () -> Unit) {
+              val testoRapportino = generaTestoRapportino(archivio, dataIso, dataLabel)
+              Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  Button(onClick = onCondividi, modifier = Modifier.fillMaxWidth()) {
+                      Icon(Icons.Default.Share, contentDescription = null)
+                      Spacer(Modifier.width(8.dp))
+                      Text("Invia / Condividi Rapportino Giornaliero")
+                  }
+                  Card(modifier = Modifier.fillMaxWidth()) {
+                      LazyColumn(modifier = Modifier.padding(16.dp)) {
+                          item { Text(text = testoRapportino, style = MaterialTheme.typography.bodyMedium) }
+                      }
+                  }
+              }
+          }
+
+          fun generaTestoRapportino(archivio: ArchivioMafCantieri, dataIso: String, dataLabel: String): String {
+              val sb = StringBuilder()
+              sb.appendLine("📋 RAPPORTINO MAF CANTIERI")
+              sb.appendLine("Data: ${dataLabel.replaceFirstChar { it.uppercase() }}")
+              sb.appendLine("────────────────────────")
+              sb.appendLine("\n👷 RIEPILOGO ORE OPERAI:")
+              var almenoUnOperaio = false
+              archivio.dipendenti.forEach { dip ->
+                  val presenze = archivio.presenze.filter { it.dipendenteId == dip.id && it.dataIso == dataIso }
+                  if (presenze.isNotEmpty()) {
+                      almenoUnOperaio = true
+                      val tot = presenze.sumOf { it.ore }
+                      val dettagli = presenze.mapNotNull { p ->
+                          archivio.cantieri.find { it.id == p.cantiereId }?.let { "${it.nome}: ${formatOre(p.ore)}h" }
+                      }.joinToString(" | ")
+                      sb.appendLine("• ${dip.nome}: TOT ${formatOre(tot)}h ($dettagli)")
+                  }
+              }
+              if (!almenoUnOperaio) sb.appendLine("Nessuna presenza registrata.")
+              sb.appendLine("\n🏗️ DETTAGLIO CANTIERI E MATERIALI:")
+              archivio.cantieri.forEach { cantiere ->
+                  val pres = archivio.presenze.filter { it.cantiereId == cantiere.id && it.dataIso == dataIso }
+                  val mats = archivio.materiali.filter { it.cantiereId == cantiere.id && it.dataIso == dataIso }
+                  if (pres.isNotEmpty() || mats.isNotEmpty()) {
+                      sb.appendLine("\n▶ ${cantiere.nome.uppercase()}")
+                      pres.forEach { p ->
+                          val nomeDip = archivio.dipendenti.find { it.id == p.dipendenteId }?.nome ?: "Operaio"
+                          val nota = if (p.note.isNotBlank()) " [${p.note}]" else ""
+                          sb.appendLine("  - Operaio: $nomeDip (${formatOre(p.ore)}h)$nota")
+                      }
+                      mats.forEach { m ->
+                          val ddt = if (m.fornitoreDdt.isNotBlank()) " - DDT/Forn: ${m.fornitoreDdt}" else ""
+                          sb.appendLine("  - Materiale: ${m.nomeMateriale} (${m.quantita} ${m.unita})$ddt")
+                      }
+                  }
+              }
+              return sb.toString()
+          }
+
+          fun condividiRapportino(context: Context, archivio: ArchivioMafCantieri, dataIso: String, dataLabel: String) {
+              val testo = generaTestoRapportino(archivio, dataIso, dataLabel)
+              val intent = Intent(Intent.ACTION_SEND).apply {
+                  type = "text/plain"
+                  putExtra(Intent.EXTRA_SUBJECT, "Rapportino MAF CANTIERI - $dataLabel")
+                  putExtra(Intent.EXTRA_TEXT, testo)
+              }
+              context.startActivity(Intent.createChooser(intent, "Condividi rapportino tramite"))
+          }
+
+          fun formatOre(ore: Double): String {
+              return if (ore % 1.0 == 0.0) ore.toInt().toString() else String.format(Locale.US, "%.1f", ore)
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload MAF CANTIERI APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAF-CANTIERI-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
